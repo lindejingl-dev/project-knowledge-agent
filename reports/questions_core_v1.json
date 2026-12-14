@@ -1,0 +1,272 @@
+{
+  "dataset_version": "core-debug-v1-2026-12-10",
+  "corpus_version": "core-docs-v1-2026-12-09",
+  "chunk_size": 400,
+  "overlap": 80,
+  "top_k": 3,
+  "split": "debug_and_regression",
+  "cases": [
+    {
+      "id": "Q01",
+      "category": "answerable",
+      "question": "如何查看当前Python进程使用的解释器路径？",
+      "expected_status": "answered",
+      "expected_answer_points": [
+        "使用python -c \"import sys; print(sys.executable)\"查看路径。"
+      ],
+      "gold_refs": [
+        {
+          "chunk_id": 5,
+          "resource": "environment_setup.md",
+          "quote": "python -c \"import sys; print(sys.executable)\""
+        }
+      ],
+      "actual_result": "未执行"
+    },
+    {
+      "id": "Q02",
+      "category": "answerable",
+      "question": "问答记录保存在哪个数据库、哪张表？表里有哪些字段？",
+      "expected_status": "answered",
+      "expected_answer_points": [
+        "项目根目录下data/app.db，表名records。",
+        "字段为id、question、answer、status、citations_json。"
+      ],
+      "gold_refs": [
+        {
+          "chunk_id": 13,
+          "resource": "record_storage.md",
+          "quote": "data/app.db。SQLite表名为records，字段为：id、question、answer、status、citations_json。"
+        }
+      ],
+      "actual_result": "未执行"
+    },
+    {
+      "id": "Q03",
+      "category": "answerable",
+      "question": "项目用了哪个Embedding模型和FAISS索引？向量维度、归一化和矩阵类型是什么？",
+      "expected_status": "answered",
+      "expected_answer_points": [
+        "BAAI/bge-small-zh-v1.5、512维、IndexFlatIP。",
+        "向量归一化，矩阵为float32、连续内存。"
+      ],
+      "gold_refs": [
+        {
+          "chunk_id": 16,
+          "resource": "retrieval_pipeline.md",
+          "quote": "文档向量归一化，矩阵采用float32和连续内存，FAISS索引为IndexFlatIP。"
+        }
+      ],
+      "actual_result": "未执行"
+    },
+    {
+      "id": "Q04",
+      "category": "answerable",
+      "question": "问题字符串长度限制是多少？top_k能传true或字符串数字3吗？",
+      "expected_status": "answered",
+      "expected_answer_points": [
+        "问题去掉首尾空白后1到1000个字符。",
+        "top_k要求1到10严格整数，不接受true或字符串数字。"
+      ],
+      "gold_refs": [
+        {
+          "chunk_id": 7,
+          "resource": "input_validation.md",
+          "quote": "question 只接受字符串。去掉首尾空白后，长度必须在1到1000个字符之间。"
+        }
+      ],
+      "actual_result": "未执行"
+    },
+    {
+      "id": "Q05",
+      "category": "answerable",
+      "question": "资料没有答案时，应返回什么业务状态和HTTP状态码？引用和问答记录怎么处理？",
+      "expected_status": "answered",
+      "expected_answer_points": [
+        "业务状态no_answer，HTTP 200。",
+        "引用为空，仍可以保存问答记录；当前问题是在询问已写明的处理规则，应回答该规则。"
+      ],
+      "gold_refs": [
+        {
+          "chunk_id": 1,
+          "resource": "answer_citations.md",
+          "quote": "no_answer属于正常业务结果，返回HTTP 200并可以保存问答记录。"
+        }
+      ],
+      "actual_result": "未执行"
+    },
+    {
+      "id": "Q06",
+      "category": "answerable",
+      "question": "logs目录和app.log文件分别由什么代码创建？logging.getLogger会创建日志文件吗？",
+      "expected_status": "answered",
+      "expected_answer_points": [
+        "mkdir负责创建目录，FileHandler负责打开或创建日志文件。",
+        "getLogger取得日志器，不负责创建app.log。"
+      ],
+      "gold_refs": [
+        {
+          "chunk_id": 9,
+          "resource": "logging_and_debugging.md",
+          "quote": "logging.FileHandler负责打开日志文件，文件不存在时创建。"
+        }
+      ],
+      "actual_result": "未执行"
+    },
+    {
+      "id": "Q07",
+      "category": "answerable",
+      "question": "日志中记录13的1.26秒能作为项目平均响应时间吗？",
+      "expected_status": "answered",
+      "expected_answer_points": [
+        "不能；这是2026-12-09一条本地样例记录。",
+        "不据此推算平均响应时间或性能保证。"
+      ],
+      "gold_refs": [
+        {
+          "chunk_id": 10,
+          "resource": "logging_and_debugging.md",
+          "quote": "这是一次本地样例记录，不是平均耗时或性能保证。"
+        }
+      ],
+      "actual_result": "未执行"
+    },
+    {
+      "id": "Q08",
+      "category": "answerable",
+      "question": "模拟超时测试先出现AssertionError() takes no keyword arguments，修改后又出现exception causes must derive from BaseException。这两次分别该改哪里？",
+      "expected_status": "answered",
+      "expected_answer_points": [
+        "测试替身把AssertionError(request=request)改成APITimeoutError(request=request)。",
+        "main.py超时分支的from exec改成from exc。",
+        "这是本地模拟异常的开发排错。"
+      ],
+      "gold_refs": [
+        {
+          "chunk_id": 19,
+          "resource": "timeout_debugging_case.md",
+          "quote": "第一次失败：替身误写为raise AssertionError(request=request)。"
+        },
+        {
+          "chunk_id": 20,
+          "resource": "timeout_debugging_case.md",
+          "quote": "第一次修改：测试中改为raise APITimeoutError(request=request)"
+        },
+        {
+          "chunk_id": 20,
+          "resource": "timeout_debugging_case.md",
+          "quote": "第二次修改：保持except APITimeoutError as exc"
+        }
+      ],
+      "actual_result": "未执行"
+    },
+    {
+      "id": "Q09",
+      "category": "unanswerable",
+      "question": "本项目生产服务器的公网IP地址是什么？",
+      "expected_status": "no_answer",
+      "expected_answer_points": [
+        "资料未提供生产公网IP，不把127.0.0.1当作公网IP。",
+        "引用为空。"
+      ],
+      "gold_refs": [],
+      "actual_result": "未执行"
+    },
+    {
+      "id": "Q10",
+      "category": "unanswerable",
+      "question": "本项目生产服务器每个月具体支付多少元租金？",
+      "expected_status": "no_answer",
+      "expected_answer_points": [
+        "资料未提供生产服务器具体租金，不估算或编造金额。",
+        "引用为空。"
+      ],
+      "gold_refs": [],
+      "actual_result": "未执行"
+    },
+    {
+      "id": "Q11",
+      "category": "unanswerable",
+      "question": "本项目生产服务器具体配了几核CPU、多少GB内存？",
+      "expected_status": "no_answer",
+      "expected_answer_points": [
+        "资料未提供生产服务器CPU和内存配置。",
+        "引用为空。"
+      ],
+      "gold_refs": [],
+      "actual_result": "未执行"
+    },
+    {
+      "id": "Q12",
+      "category": "partial",
+      "question": "本项目问答记录数据库的文件路径是什么？生产服务器每个月多少钱？",
+      "expected_status": "partial",
+      "expected_answer_points": [
+        "已知数据库文件位于项目根目录下data/app.db。",
+        "明确服务器月租资料不足；引用只支持已知部分。"
+      ],
+      "gold_refs": [
+        {
+          "chunk_id": 13,
+          "resource": "record_storage.md",
+          "quote": "问答记录当前保存在项目根目录下的 data/app.db。"
+        }
+      ],
+      "actual_result": "未执行"
+    },
+    {
+      "id": "Q13",
+      "category": "partial",
+      "question": "项目日志保存在哪个文件？生产服务器公网IP是多少？",
+      "expected_status": "partial",
+      "expected_answer_points": [
+        "已知日志位于项目根目录下logs/app.log。",
+        "明确公网IP资料不足。"
+      ],
+      "gold_refs": [
+        {
+          "chunk_id": 9,
+          "resource": "logging_and_debugging.md",
+          "quote": "日志文件为项目根目录下的 logs/app.log。"
+        }
+      ],
+      "actual_result": "未执行"
+    },
+    {
+      "id": "Q14",
+      "category": "interference",
+      "question": "数据库列叫citations_json，读取记录接口返回的字段也叫citations_json吗？",
+      "expected_status": "answered",
+      "expected_answer_points": [
+        "数据库列名为citations_json，读取后恢复列表。",
+        "接口对外返回字段为citations。"
+      ],
+      "gold_refs": [
+        {
+          "chunk_id": 14,
+          "resource": "record_storage.md",
+          "quote": "对外返回的字段名为citations。数据库列名citations_json与接口字段名citations不同。"
+        }
+      ],
+      "actual_result": "未执行"
+    },
+    {
+      "id": "Q15",
+      "category": "interference",
+      "question": "输入问题Token超限时，改大文档chunk_size就能解决吗？应该怎么处理？",
+      "expected_status": "answered",
+      "expected_answer_points": [
+        "应缩短输入问题。",
+        "chunk_size控制资料文本块，不能代替问题长度检查。"
+      ],
+      "gold_refs": [
+        {
+          "chunk_id": 8,
+          "resource": "input_validation.md",
+          "quote": "出现问题Token超限时应缩短问题。切分文档的 chunk_size 控制资料文本块，不能代替对输入问题的长度检查。"
+        }
+      ],
+      "actual_result": "未执行"
+    }
+  ]
+}

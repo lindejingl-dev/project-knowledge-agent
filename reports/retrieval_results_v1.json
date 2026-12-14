@@ -1,0 +1,745 @@
+{
+  "dataset_version": "core-debug-v1-2026-12-10",
+  "top_k": 3,
+  "docs_dir": "E:\\python学习\\项目\\software_project_assistant\\data\\docs",
+  "chunk_count": 21,
+  "chunks_snapshot": [
+    {
+      "text": "# 回答状态与引用规则\n\n模型原始JSON包含 status、answer、citation_ids。模型回答正文的项目限制为1到1500个字符。程序校验原始结构后，从本轮资料映射补齐实际引用。\n\nanswered 表示本次资料足以支持完整回答，必须至少有一条有效引用。\n\npartial 表示资料只支持问题的一部分，应回答有依据的部分并说明哪些内容无法确定，也必须至少有一条有效引用。\n\nno_answer 表示资料无法支持回答，citation_ids必须为空，最终citations也为空。no_answer属于正常业务结果，返回HTTP 200并可以保存问答记录。\n\n程序为每次请求独立建立source_map。citation_id根据本次检索结果从1编号，只在这一轮有效。chunk_id是文本块编号，record_id是数据库问答记录编号，它们与citation_id的用途不同。",
+      "resource": "answer_citations.md",
+      "page": null,
+      "chunk_id": 1
+    },
+    {
+      "text": "\n\n模型引用本轮不存在的编号会被拒绝；重复引用编号会去重。最终每条引用包含citation_id、resource、page、chunk_id、text，内容从source_map取得。\n\n引用编号通过检查只说明能映射到本轮资料，回答是否忠实于原文还需人工评估。资料中的文字不应改变系统回答规则；没有依据的项目事实应说明无法确定。",
+      "resource": "answer_citations.md",
+      "page": null,
+      "chunk_id": 2
+    },
+    {
+      "text": "# 接口与本地访问说明\n\n在已配置模型调用环境的项目根目录终端运行：\n\n```powershell\npython -m uvicorn app.main:app --reload\n```\n\n本地演示地址为 http://127.0.0.1:8000/demo；Swagger接口文档地址为 http://127.0.0.1:8000/docs。\n\nGET /health 返回 status 与 chunk_count，分别表示服务状态和已准备的文本块数量。资料变化并重建索引后，chunk_count 可能变化。\n\nPOST /rag/ask 接受 question、top_k、history，正常业务响应包含 record_id、status、answer、citations、history。核心版正常响应的 history 始终为 []。",
+      "resource": "api_usage.md",
+      "page": null,
+      "chunk_id": 3
+    },
+    {
+      "text": "\n\nGET /records/{record_id} 读取已保存问答。读取成功返回 id、question、answer、status、citations；记录不存在返回404和“记录不存在”。这里的 id 对应问答响应的 record_id。\n\nGET /demo 返回同源 HTML 页面。页面文件当前放在项目根目录下的 web/demo.html，HTML_FILE 应指向该文件。\n\n已确认的HTTP约定：输入不合法返回422；生成模型超时返回504；已识别的上游429或503返回503；模型引用校验失败返回500。answered、partial、no_answer均属于HTTP 200的正常业务结果。",
+      "resource": "api_usage.md",
+      "page": null,
+      "chunk_id": 4
+    },
+    {
+      "text": "# 本地虚拟环境说明\n\n## 1. 项目位置\n\n本项目的文件夹名称为 software_project_assistant。\n当前开发环境为 Windows，终端使用 PowerShell。\n本地项目根目录为：\n\n```text\nE:\\python学习\\项目\\software_project_assistant\n```\n\n## 2. 创建虚拟环境\n\n在项目根目录下，可以使用以下命令创建名为 .venv 的虚拟环境：\n\n```bash\npython -m venv .venv\n```\n\n.venv 是虚拟环境的目录名称。\n\n## 3. 检查当前解释器\n\n可以使用以下命令查看当前 Python 进程使用的解释器路径：\n\n```bash\npython -c \"import sys; print(sys.executable)\"\n```\n\n任务 A 中实际执行该检查命令，输出为：",
+      "resource": "environment_setup.md",
+      "page": null,
+      "chunk_id": 5
+    },
+    {
+      "text": "\n\n任务 A 中实际执行该检查命令，输出为：\n\n```text\nE:\\python学习\\项目\\software_project_assistant\\.venv\\Scripts\\python.exe\n```\n\n该路径指向本项目 .venv 目录中的 Python 解释器，说明本次检查命令使用的是项目虚拟环境。\n\n## 4. 验证范围\n\n本次已确认当前终端使用本项目的虚拟环境。\n这项检查不能说明 FastAPI、FAISS 或模型依赖已经安装，也不能说明问答服务已经实现或启动。",
+      "resource": "environment_setup.md",
+      "page": null,
+      "chunk_id": 6
+    },
+    {
+      "text": "# 问答请求输入规则\n\nquestion 只接受字符串。去掉首尾空白后，长度必须在1到1000个字符之间。空白字符串和1001个字符的问题应返回422。\n\ntop_k 必须是1到10的严格整数。true 和字符串数字 \"3\" 都不作为整数接受；0和11也被拒绝。当前请求模型的默认 top_k 为3，集中配置将在后续整理。\n\nhistory 默认是 []。当前核心版仅支持单轮，非空历史返回422，提示只接受空列表。页面每次提问都发送 history=[]。\n\n请求模型使用 extra=\"forbid\"，未约定的额外字段会被拒绝。非法请求不应继续进入检索或生成模型调用。\n\n生成问题向量前还会检查“检索说明加问题”的实际分词长度是否超过 embedding 模型的 max_seq_length。字符限制与Token限制分别检查；通过1000字符限制不等于一定符合模型Token上限。",
+      "resource": "input_validation.md",
+      "page": null,
+      "chunk_id": 7
+    },
+    {
+      "text": "\n\n出现问题Token超限时应缩短问题。切分文档的 chunk_size 控制资料文本块，不能代替对输入问题的长度检查。",
+      "resource": "input_validation.md",
+      "page": null,
+      "chunk_id": 8
+    },
+    {
+      "text": "# 日志与排查入口\n\n服务生命周期开始时调用setup_logging(PROJECT_ROOT / \"logs\")。项目使用名为app的父日志器，设置INFO级别、终端处理器和UTF-8文件处理器。日志文件为项目根目录下的 logs/app.log。\n\nlog_dir.mkdir(parents=True, exist_ok=True)负责创建目录；logging.FileHandler负责打开日志文件，文件不存在时创建。logging.getLogger(\"app\")取得的是日志器，不负责创建app.log。\n\n日志格式包含时间、级别、模块名和消息。app.main等子日志器的消息交由app日志器处理；重复初始化时检查已有处理器，避免重复添加。",
+      "resource": "logging_and_debugging.md",
+      "page": null,
+      "chunk_id": 9
+    },
+    {
+      "text": "\n\n日志格式包含时间、级别、模块名和消息。app.main等子日志器的消息交由app日志器处理；重复初始化时检查已有处理器，避免重复添加。\n\n当前已记录服务启动、资源准备完成时的chunk_count、服务关闭和资源清理。成功问答日志记录record_id、status、引用数量以及perf_counter测量的请求处理耗时。\n\nlogger.warning用于模型超时等已分类异常；logger.exception在处理内部异常时记录报错消息及异常堆栈。排查时应看Traceback末尾的异常类型和项目文件位置。\n\n2026-12-09用户提供的真实日志中，记录13为answered、引用数2、本次处理耗时1.26秒。这是一次本地样例记录，不是平均耗时或性能保证。",
+      "resource": "logging_and_debugging.md",
+      "page": null,
+      "chunk_id": 10
+    },
+    {
+      "text": "# 核心版项目范围\n\nsoftware_project_assistant 是围绕本次实际开发项目建立的单轮资料 RAG 问答应用，当前用于一个本地演示用户查询项目说明、接口规则和开发排错记录。\n\n固定流程为：输入校验、问题编码、资料检索、建立本轮资料映射、模型生成 JSON、回答与引用校验、保存问答、网页展示。\n\n核心版由 Python 按固定顺序执行检索和生成，不向生成模型提供 tools，也不解析 tool_calls。按编号读取问答记录是普通后端接口。Function Calling、排查 Agent、多轮追问和已核对故障案例工具属于后续扩展。\n\n当前已经演示的能力包括真实模型问答、三种回答状态、引用展开、问答保存与回读。15项自动化用例已经通过。自动化用例中的生成模型和检索使用替身，其结果不能用来证明真实回答质量。",
+      "resource": "project_scope.md",
+      "page": null,
+      "chunk_id": 11
+    },
+    {
+      "text": "\n\n本资料快照为 core-docs-v1-2026-12-09。集中配置、Docker重建和完整真实问题集评估仍待后续验收。",
+      "resource": "project_scope.md",
+      "page": null,
+      "chunk_id": 12
+    },
+    {
+      "text": "# 问答记录保存与读取\n\n问答记录当前保存在项目根目录下的 data/app.db。SQLite表名为records，字段为：id、question、answer、status、citations_json。\n\nid为INTEGER PRIMARY KEY，由数据库生成记录编号。question、answer、status、citations_json为非空TEXT字段。\n\n保存顺序为：完成回答结构及引用校验，使用参数化SQL写入，提交成功后取得record_id，再返回正常响应。引用列表通过json.dumps(..., ensure_ascii=False)保存到citations_json。",
+      "resource": "record_storage.md",
+      "page": null,
+      "chunk_id": 13
+    },
+    {
+      "text": "\n\n读取时按记录编号查询，json.loads将citations_json恢复为列表；对外返回的字段名为citations。数据库列名citations_json与接口字段名citations不同。\n\nanswered、partial、no_answer都可保存；no_answer保存的引用为空列表。模型超时、上游429/503或非法引用的失败请求不应新增问答记录，这些情况已由临时数据库测试验证。\n\nGET /records/{record_id}返回保存时的问题、回答、状态及引用正文。记录编号与问答响应中的record_id对应，缺失编号返回404。\n\n问答记录是当时生成结果和引用的快照，不自动成为经过核对的故障案例。未来故障案例需要单独整理来源与验证结果。",
+      "resource": "record_storage.md",
+      "page": null,
+      "chunk_id": 14
+    },
+    {
+      "text": "# 文档处理与向量检索\n\n项目从 data/docs 目录的当前层读取TXT和Markdown文件，按文件名排序。原始资料字段为 text、resource、page；resource为文件名，TXT/Markdown的page为null。空白文件会被拒绝。\n\n清洗会去除开头BOM、统一异常换行并拒绝无有效内容的文本。随后使用LangChain的RecursiveCharacterTextSplitter切块，当前配置为chunk_size=400、overlap=80。实际块长度和重叠由文本分隔位置决定。\n\n每个文本块保留 text、resource、page，并分配本次建索引内唯一的 chunk_id。修改资料或重新切块后，chunk_id可能改变，原问题集的块编号标注需要重新核对。",
+      "resource": "retrieval_pipeline.md",
+      "page": null,
+      "chunk_id": 15
+    },
+    {
+      "text": "\n\nEmbedding使用BAAI/bge-small-zh-v1.5，已观察到输出维度为512、模型输入上限为512 Token。文档向量归一化，矩阵采用float32和连续内存，FAISS索引为IndexFlatIP。\n\n同一服务进程启动时准备文档向量、索引和文本块并复用。每次提问重新编码当前问题。问题编码加检索说明，文档编码不加同一段问题检索说明。\n\n查询返回相似度分数和索引位置；索引位置映射回原文本块，检索结果在块字段上增加score。实际检索条数受索引中文本块总数限制。相似度用于排序，不能直接当成答案正确概率。\n\n更新本地资料后应重启服务重新建索引，并同步更新来源登记。历史问答中保存的引用正文仍代表当时的资料快照。",
+      "resource": "retrieval_pipeline.md",
+      "page": null,
+      "chunk_id": 16
+    },
+    {
+      "text": "# 当前自动化验证范围\n\n在项目根目录执行：\n\n```powershell\npython -m pytest tests/test_rag_errors.py -q\n```\n\n2026-12-09用户提供的终端结果为15 passed in 10.10s。15是测试用例数，不是调用真实模型的15道评估问题。\n\n测试使用tmp_path中的临时SQLite数据库，monkeypatch替换资源准备、模型客户端创建、向量检索及生成模型调用。回答结构和引用校验、数据库保存与读取仍执行项目代码。\n\n其中5项检查正常回答保存与回读、模型超时504、上游429和503转换为503、非法引用500。失败场景检查没有新增问答记录。\n\n另8项检查空白问题、超长问题、top_k为0、11、true、字符串数字、非空history、额外字段；预期422，并且不进入检索或生成调用。",
+      "resource": "test_validation.md",
+      "page": null,
+      "chunk_id": 17
+    },
+    {
+      "text": "\n\n另8项检查空白问题、超长问题、top_k为0、11、true、字符串数字、非空history、额外字段；预期422，并且不进入检索或生成调用。\n\n另2项检查模拟partial和no_answer结果的正常HTTP 200、引用要求、保存及回读一致性。no_answer应保存且引用为空。\n\n这些测试证明所列程序场景符合预期。真实检索命中、真实模型状态判断、答案事实和引用支持程度，需要另行用真实文档与问题评估。接口自动化通过也不代替页面交互或Docker重建验收。",
+      "resource": "test_validation.md",
+      "page": null,
+      "chunk_id": 18
+    },
+    {
+      "text": "# 开发排错记录：模拟模型超时未正确返回504\n\n类型：本地开发中的自动化测试排错。触发由测试替身主动抛出异常，不表示真实模型服务发生过线上故障。\n\n触发方式是在test_model_timeout中替换rag_service.request_answer，提交POST /rag/ask。预期结果为HTTP 504，临时数据库没有新增问答记录。\n\n第一次失败：替身误写为raise AssertionError(request=request)。实际产生TypeError: AssertionError() takes no keyword arguments，被后端通用异常分支转换为500。",
+      "resource": "timeout_debugging_case.md",
+      "page": null,
+      "chunk_id": 19
+    },
+    {
+      "text": "\n\n第一次修改：测试中改为raise APITimeoutError(request=request)，并从openai导入APITimeoutError。request对象由httpx.Request创建。\n\n第二次失败：模型超时分支已被触发，但app/main.py中误写了“from exec”。实际产生TypeError: exception causes must derive from BaseException。\n\n第二次修改：保持except APITimeoutError as exc，抛出HTTPException(status_code=504, ...)时使用“from exc”。exc是捕获的异常对象；exec不是这次捕获的异常。",
+      "resource": "timeout_debugging_case.md",
+      "page": null,
+      "chunk_id": 20
+    },
+    {
+      "text": "\n\n复查结果：随后整组测试得到5 passed in 10.52s。补充参数和回答状态用例后，用户终端得到15 passed in 10.10s。原始错误与复查输出节选保存在reports/knowledge_sources_v1.md。",
+      "resource": "timeout_debugging_case.md",
+      "page": null,
+      "chunk_id": 21
+    }
+  ],
+  "results": [
+    {
+      "id": "Q01",
+      "question": "如何查看当前Python进程使用的解释器路径？",
+      "expected_status": "answered",
+      "gold_chunk_ids": [
+        5
+      ],
+      "retrieved_chunk_ids": [
+        6,
+        18,
+        16
+      ],
+      "matched_chunk_ids": [],
+      "recall_at_3": 0.0,
+      "hit_at_3": 0,
+      "retrieved_chunks": [
+        {
+          "text": "\n\n任务 A 中实际执行该检查命令，输出为：\n\n```text\nE:\\python学习\\项目\\software_project_assistant\\.venv\\Scripts\\python.exe\n```\n\n该路径指向本项目 .venv 目录中的 Python 解释器，说明本次检查命令使用的是项目虚拟环境。\n\n## 4. 验证范围\n\n本次已确认当前终端使用本项目的虚拟环境。\n这项检查不能说明 FastAPI、FAISS 或模型依赖已经安装，也不能说明问答服务已经实现或启动。",
+          "resource": "environment_setup.md",
+          "page": null,
+          "chunk_id": 6,
+          "score": 0.6690147519111633
+        },
+        {
+          "text": "\n\n另8项检查空白问题、超长问题、top_k为0、11、true、字符串数字、非空history、额外字段；预期422，并且不进入检索或生成调用。\n\n另2项检查模拟partial和no_answer结果的正常HTTP 200、引用要求、保存及回读一致性。no_answer应保存且引用为空。\n\n这些测试证明所列程序场景符合预期。真实检索命中、真实模型状态判断、答案事实和引用支持程度，需要另行用真实文档与问题评估。接口自动化通过也不代替页面交互或Docker重建验收。",
+          "resource": "test_validation.md",
+          "page": null,
+          "chunk_id": 18,
+          "score": 0.5668138861656189
+        },
+        {
+          "text": "\n\nEmbedding使用BAAI/bge-small-zh-v1.5，已观察到输出维度为512、模型输入上限为512 Token。文档向量归一化，矩阵采用float32和连续内存，FAISS索引为IndexFlatIP。\n\n同一服务进程启动时准备文档向量、索引和文本块并复用。每次提问重新编码当前问题。问题编码加检索说明，文档编码不加同一段问题检索说明。\n\n查询返回相似度分数和索引位置；索引位置映射回原文本块，检索结果在块字段上增加score。实际检索条数受索引中文本块总数限制。相似度用于排序，不能直接当成答案正确概率。\n\n更新本地资料后应重启服务重新建索引，并同步更新来源登记。历史问答中保存的引用正文仍代表当时的资料快照。",
+          "resource": "retrieval_pipeline.md",
+          "page": null,
+          "chunk_id": 16,
+          "score": 0.549942135810852
+        }
+      ]
+    },
+    {
+      "id": "Q02",
+      "question": "问答记录保存在哪个数据库、哪张表？表里有哪些字段？",
+      "expected_status": "answered",
+      "gold_chunk_ids": [
+        13
+      ],
+      "retrieved_chunk_ids": [
+        13,
+        14,
+        18
+      ],
+      "matched_chunk_ids": [
+        13
+      ],
+      "recall_at_3": 1.0,
+      "hit_at_3": 1,
+      "retrieved_chunks": [
+        {
+          "text": "# 问答记录保存与读取\n\n问答记录当前保存在项目根目录下的 data/app.db。SQLite表名为records，字段为：id、question、answer、status、citations_json。\n\nid为INTEGER PRIMARY KEY，由数据库生成记录编号。question、answer、status、citations_json为非空TEXT字段。\n\n保存顺序为：完成回答结构及引用校验，使用参数化SQL写入，提交成功后取得record_id，再返回正常响应。引用列表通过json.dumps(..., ensure_ascii=False)保存到citations_json。",
+          "resource": "record_storage.md",
+          "page": null,
+          "chunk_id": 13,
+          "score": 0.7011125087738037
+        },
+        {
+          "text": "\n\n读取时按记录编号查询，json.loads将citations_json恢复为列表；对外返回的字段名为citations。数据库列名citations_json与接口字段名citations不同。\n\nanswered、partial、no_answer都可保存；no_answer保存的引用为空列表。模型超时、上游429/503或非法引用的失败请求不应新增问答记录，这些情况已由临时数据库测试验证。\n\nGET /records/{record_id}返回保存时的问题、回答、状态及引用正文。记录编号与问答响应中的record_id对应，缺失编号返回404。\n\n问答记录是当时生成结果和引用的快照，不自动成为经过核对的故障案例。未来故障案例需要单独整理来源与验证结果。",
+          "resource": "record_storage.md",
+          "page": null,
+          "chunk_id": 14,
+          "score": 0.5945850610733032
+        },
+        {
+          "text": "\n\n另8项检查空白问题、超长问题、top_k为0、11、true、字符串数字、非空history、额外字段；预期422，并且不进入检索或生成调用。\n\n另2项检查模拟partial和no_answer结果的正常HTTP 200、引用要求、保存及回读一致性。no_answer应保存且引用为空。\n\n这些测试证明所列程序场景符合预期。真实检索命中、真实模型状态判断、答案事实和引用支持程度，需要另行用真实文档与问题评估。接口自动化通过也不代替页面交互或Docker重建验收。",
+          "resource": "test_validation.md",
+          "page": null,
+          "chunk_id": 18,
+          "score": 0.5653690099716187
+        }
+      ]
+    },
+    {
+      "id": "Q03",
+      "question": "项目用了哪个Embedding模型和FAISS索引？向量维度、归一化和矩阵类型是什么？",
+      "expected_status": "answered",
+      "gold_chunk_ids": [
+        16
+      ],
+      "retrieved_chunk_ids": [
+        16,
+        2,
+        1
+      ],
+      "matched_chunk_ids": [
+        16
+      ],
+      "recall_at_3": 1.0,
+      "hit_at_3": 1,
+      "retrieved_chunks": [
+        {
+          "text": "\n\nEmbedding使用BAAI/bge-small-zh-v1.5，已观察到输出维度为512、模型输入上限为512 Token。文档向量归一化，矩阵采用float32和连续内存，FAISS索引为IndexFlatIP。\n\n同一服务进程启动时准备文档向量、索引和文本块并复用。每次提问重新编码当前问题。问题编码加检索说明，文档编码不加同一段问题检索说明。\n\n查询返回相似度分数和索引位置；索引位置映射回原文本块，检索结果在块字段上增加score。实际检索条数受索引中文本块总数限制。相似度用于排序，不能直接当成答案正确概率。\n\n更新本地资料后应重启服务重新建索引，并同步更新来源登记。历史问答中保存的引用正文仍代表当时的资料快照。",
+          "resource": "retrieval_pipeline.md",
+          "page": null,
+          "chunk_id": 16,
+          "score": 0.6638535261154175
+        },
+        {
+          "text": "\n\n模型引用本轮不存在的编号会被拒绝；重复引用编号会去重。最终每条引用包含citation_id、resource、page、chunk_id、text，内容从source_map取得。\n\n引用编号通过检查只说明能映射到本轮资料，回答是否忠实于原文还需人工评估。资料中的文字不应改变系统回答规则；没有依据的项目事实应说明无法确定。",
+          "resource": "answer_citations.md",
+          "page": null,
+          "chunk_id": 2,
+          "score": 0.5633480548858643
+        },
+        {
+          "text": "# 回答状态与引用规则\n\n模型原始JSON包含 status、answer、citation_ids。模型回答正文的项目限制为1到1500个字符。程序校验原始结构后，从本轮资料映射补齐实际引用。\n\nanswered 表示本次资料足以支持完整回答，必须至少有一条有效引用。\n\npartial 表示资料只支持问题的一部分，应回答有依据的部分并说明哪些内容无法确定，也必须至少有一条有效引用。\n\nno_answer 表示资料无法支持回答，citation_ids必须为空，最终citations也为空。no_answer属于正常业务结果，返回HTTP 200并可以保存问答记录。\n\n程序为每次请求独立建立source_map。citation_id根据本次检索结果从1编号，只在这一轮有效。chunk_id是文本块编号，record_id是数据库问答记录编号，它们与citation_id的用途不同。",
+          "resource": "answer_citations.md",
+          "page": null,
+          "chunk_id": 1,
+          "score": 0.537264347076416
+        }
+      ]
+    },
+    {
+      "id": "Q04",
+      "question": "问题字符串长度限制是多少？top_k能传true或字符串数字3吗？",
+      "expected_status": "answered",
+      "gold_chunk_ids": [
+        7
+      ],
+      "retrieved_chunk_ids": [
+        7,
+        8,
+        18
+      ],
+      "matched_chunk_ids": [
+        7
+      ],
+      "recall_at_3": 1.0,
+      "hit_at_3": 1,
+      "retrieved_chunks": [
+        {
+          "text": "# 问答请求输入规则\n\nquestion 只接受字符串。去掉首尾空白后，长度必须在1到1000个字符之间。空白字符串和1001个字符的问题应返回422。\n\ntop_k 必须是1到10的严格整数。true 和字符串数字 \"3\" 都不作为整数接受；0和11也被拒绝。当前请求模型的默认 top_k 为3，集中配置将在后续整理。\n\nhistory 默认是 []。当前核心版仅支持单轮，非空历史返回422，提示只接受空列表。页面每次提问都发送 history=[]。\n\n请求模型使用 extra=\"forbid\"，未约定的额外字段会被拒绝。非法请求不应继续进入检索或生成模型调用。\n\n生成问题向量前还会检查“检索说明加问题”的实际分词长度是否超过 embedding 模型的 max_seq_length。字符限制与Token限制分别检查；通过1000字符限制不等于一定符合模型Token上限。",
+          "resource": "input_validation.md",
+          "page": null,
+          "chunk_id": 7,
+          "score": 0.7157841920852661
+        },
+        {
+          "text": "\n\n出现问题Token超限时应缩短问题。切分文档的 chunk_size 控制资料文本块，不能代替对输入问题的长度检查。",
+          "resource": "input_validation.md",
+          "page": null,
+          "chunk_id": 8,
+          "score": 0.6353288888931274
+        },
+        {
+          "text": "\n\n另8项检查空白问题、超长问题、top_k为0、11、true、字符串数字、非空history、额外字段；预期422，并且不进入检索或生成调用。\n\n另2项检查模拟partial和no_answer结果的正常HTTP 200、引用要求、保存及回读一致性。no_answer应保存且引用为空。\n\n这些测试证明所列程序场景符合预期。真实检索命中、真实模型状态判断、答案事实和引用支持程度，需要另行用真实文档与问题评估。接口自动化通过也不代替页面交互或Docker重建验收。",
+          "resource": "test_validation.md",
+          "page": null,
+          "chunk_id": 18,
+          "score": 0.6088422536849976
+        }
+      ]
+    },
+    {
+      "id": "Q05",
+      "question": "资料没有答案时，应返回什么业务状态和HTTP状态码？引用和问答记录怎么处理？",
+      "expected_status": "answered",
+      "gold_chunk_ids": [
+        1
+      ],
+      "retrieved_chunk_ids": [
+        4,
+        1,
+        16
+      ],
+      "matched_chunk_ids": [
+        1
+      ],
+      "recall_at_3": 1.0,
+      "hit_at_3": 1,
+      "retrieved_chunks": [
+        {
+          "text": "\n\nGET /records/{record_id} 读取已保存问答。读取成功返回 id、question、answer、status、citations；记录不存在返回404和“记录不存在”。这里的 id 对应问答响应的 record_id。\n\nGET /demo 返回同源 HTML 页面。页面文件当前放在项目根目录下的 web/demo.html，HTML_FILE 应指向该文件。\n\n已确认的HTTP约定：输入不合法返回422；生成模型超时返回504；已识别的上游429或503返回503；模型引用校验失败返回500。answered、partial、no_answer均属于HTTP 200的正常业务结果。",
+          "resource": "api_usage.md",
+          "page": null,
+          "chunk_id": 4,
+          "score": 0.6922558546066284
+        },
+        {
+          "text": "# 回答状态与引用规则\n\n模型原始JSON包含 status、answer、citation_ids。模型回答正文的项目限制为1到1500个字符。程序校验原始结构后，从本轮资料映射补齐实际引用。\n\nanswered 表示本次资料足以支持完整回答，必须至少有一条有效引用。\n\npartial 表示资料只支持问题的一部分，应回答有依据的部分并说明哪些内容无法确定，也必须至少有一条有效引用。\n\nno_answer 表示资料无法支持回答，citation_ids必须为空，最终citations也为空。no_answer属于正常业务结果，返回HTTP 200并可以保存问答记录。\n\n程序为每次请求独立建立source_map。citation_id根据本次检索结果从1编号，只在这一轮有效。chunk_id是文本块编号，record_id是数据库问答记录编号，它们与citation_id的用途不同。",
+          "resource": "answer_citations.md",
+          "page": null,
+          "chunk_id": 1,
+          "score": 0.6610499620437622
+        },
+        {
+          "text": "\n\nEmbedding使用BAAI/bge-small-zh-v1.5，已观察到输出维度为512、模型输入上限为512 Token。文档向量归一化，矩阵采用float32和连续内存，FAISS索引为IndexFlatIP。\n\n同一服务进程启动时准备文档向量、索引和文本块并复用。每次提问重新编码当前问题。问题编码加检索说明，文档编码不加同一段问题检索说明。\n\n查询返回相似度分数和索引位置；索引位置映射回原文本块，检索结果在块字段上增加score。实际检索条数受索引中文本块总数限制。相似度用于排序，不能直接当成答案正确概率。\n\n更新本地资料后应重启服务重新建索引，并同步更新来源登记。历史问答中保存的引用正文仍代表当时的资料快照。",
+          "resource": "retrieval_pipeline.md",
+          "page": null,
+          "chunk_id": 16,
+          "score": 0.611445963382721
+        }
+      ]
+    },
+    {
+      "id": "Q06",
+      "question": "logs目录和app.log文件分别由什么代码创建？logging.getLogger会创建日志文件吗？",
+      "expected_status": "answered",
+      "gold_chunk_ids": [
+        9
+      ],
+      "retrieved_chunk_ids": [
+        9,
+        10,
+        13
+      ],
+      "matched_chunk_ids": [
+        9
+      ],
+      "recall_at_3": 1.0,
+      "hit_at_3": 1,
+      "retrieved_chunks": [
+        {
+          "text": "# 日志与排查入口\n\n服务生命周期开始时调用setup_logging(PROJECT_ROOT / \"logs\")。项目使用名为app的父日志器，设置INFO级别、终端处理器和UTF-8文件处理器。日志文件为项目根目录下的 logs/app.log。\n\nlog_dir.mkdir(parents=True, exist_ok=True)负责创建目录；logging.FileHandler负责打开日志文件，文件不存在时创建。logging.getLogger(\"app\")取得的是日志器，不负责创建app.log。\n\n日志格式包含时间、级别、模块名和消息。app.main等子日志器的消息交由app日志器处理；重复初始化时检查已有处理器，避免重复添加。",
+          "resource": "logging_and_debugging.md",
+          "page": null,
+          "chunk_id": 9,
+          "score": 0.8118729591369629
+        },
+        {
+          "text": "\n\n日志格式包含时间、级别、模块名和消息。app.main等子日志器的消息交由app日志器处理；重复初始化时检查已有处理器，避免重复添加。\n\n当前已记录服务启动、资源准备完成时的chunk_count、服务关闭和资源清理。成功问答日志记录record_id、status、引用数量以及perf_counter测量的请求处理耗时。\n\nlogger.warning用于模型超时等已分类异常；logger.exception在处理内部异常时记录报错消息及异常堆栈。排查时应看Traceback末尾的异常类型和项目文件位置。\n\n2026-12-09用户提供的真实日志中，记录13为answered、引用数2、本次处理耗时1.26秒。这是一次本地样例记录，不是平均耗时或性能保证。",
+          "resource": "logging_and_debugging.md",
+          "page": null,
+          "chunk_id": 10,
+          "score": 0.6870344877243042
+        },
+        {
+          "text": "# 问答记录保存与读取\n\n问答记录当前保存在项目根目录下的 data/app.db。SQLite表名为records，字段为：id、question、answer、status、citations_json。\n\nid为INTEGER PRIMARY KEY，由数据库生成记录编号。question、answer、status、citations_json为非空TEXT字段。\n\n保存顺序为：完成回答结构及引用校验，使用参数化SQL写入，提交成功后取得record_id，再返回正常响应。引用列表通过json.dumps(..., ensure_ascii=False)保存到citations_json。",
+          "resource": "record_storage.md",
+          "page": null,
+          "chunk_id": 13,
+          "score": 0.5925832390785217
+        }
+      ]
+    },
+    {
+      "id": "Q07",
+      "question": "日志中记录13的1.26秒能作为项目平均响应时间吗？",
+      "expected_status": "answered",
+      "gold_chunk_ids": [
+        10
+      ],
+      "retrieved_chunk_ids": [
+        10,
+        8,
+        9
+      ],
+      "matched_chunk_ids": [
+        10
+      ],
+      "recall_at_3": 1.0,
+      "hit_at_3": 1,
+      "retrieved_chunks": [
+        {
+          "text": "\n\n日志格式包含时间、级别、模块名和消息。app.main等子日志器的消息交由app日志器处理；重复初始化时检查已有处理器，避免重复添加。\n\n当前已记录服务启动、资源准备完成时的chunk_count、服务关闭和资源清理。成功问答日志记录record_id、status、引用数量以及perf_counter测量的请求处理耗时。\n\nlogger.warning用于模型超时等已分类异常；logger.exception在处理内部异常时记录报错消息及异常堆栈。排查时应看Traceback末尾的异常类型和项目文件位置。\n\n2026-12-09用户提供的真实日志中，记录13为answered、引用数2、本次处理耗时1.26秒。这是一次本地样例记录，不是平均耗时或性能保证。",
+          "resource": "logging_and_debugging.md",
+          "page": null,
+          "chunk_id": 10,
+          "score": 0.5807274580001831
+        },
+        {
+          "text": "\n\n出现问题Token超限时应缩短问题。切分文档的 chunk_size 控制资料文本块，不能代替对输入问题的长度检查。",
+          "resource": "input_validation.md",
+          "page": null,
+          "chunk_id": 8,
+          "score": 0.4866253137588501
+        },
+        {
+          "text": "# 日志与排查入口\n\n服务生命周期开始时调用setup_logging(PROJECT_ROOT / \"logs\")。项目使用名为app的父日志器，设置INFO级别、终端处理器和UTF-8文件处理器。日志文件为项目根目录下的 logs/app.log。\n\nlog_dir.mkdir(parents=True, exist_ok=True)负责创建目录；logging.FileHandler负责打开日志文件，文件不存在时创建。logging.getLogger(\"app\")取得的是日志器，不负责创建app.log。\n\n日志格式包含时间、级别、模块名和消息。app.main等子日志器的消息交由app日志器处理；重复初始化时检查已有处理器，避免重复添加。",
+          "resource": "logging_and_debugging.md",
+          "page": null,
+          "chunk_id": 9,
+          "score": 0.48470038175582886
+        }
+      ]
+    },
+    {
+      "id": "Q08",
+      "question": "模拟超时测试先出现AssertionError() takes no keyword arguments，修改后又出现exception causes must derive from BaseException。这两次分别该改哪里？",
+      "expected_status": "answered",
+      "gold_chunk_ids": [
+        19,
+        20
+      ],
+      "retrieved_chunk_ids": [
+        20,
+        19,
+        18
+      ],
+      "matched_chunk_ids": [
+        19,
+        20
+      ],
+      "recall_at_3": 1.0,
+      "hit_at_3": 1,
+      "retrieved_chunks": [
+        {
+          "text": "\n\n第一次修改：测试中改为raise APITimeoutError(request=request)，并从openai导入APITimeoutError。request对象由httpx.Request创建。\n\n第二次失败：模型超时分支已被触发，但app/main.py中误写了“from exec”。实际产生TypeError: exception causes must derive from BaseException。\n\n第二次修改：保持except APITimeoutError as exc，抛出HTTPException(status_code=504, ...)时使用“from exc”。exc是捕获的异常对象；exec不是这次捕获的异常。",
+          "resource": "timeout_debugging_case.md",
+          "page": null,
+          "chunk_id": 20,
+          "score": 0.7162171006202698
+        },
+        {
+          "text": "# 开发排错记录：模拟模型超时未正确返回504\n\n类型：本地开发中的自动化测试排错。触发由测试替身主动抛出异常，不表示真实模型服务发生过线上故障。\n\n触发方式是在test_model_timeout中替换rag_service.request_answer，提交POST /rag/ask。预期结果为HTTP 504，临时数据库没有新增问答记录。\n\n第一次失败：替身误写为raise AssertionError(request=request)。实际产生TypeError: AssertionError() takes no keyword arguments，被后端通用异常分支转换为500。",
+          "resource": "timeout_debugging_case.md",
+          "page": null,
+          "chunk_id": 19,
+          "score": 0.6401987075805664
+        },
+        {
+          "text": "\n\n另8项检查空白问题、超长问题、top_k为0、11、true、字符串数字、非空history、额外字段；预期422，并且不进入检索或生成调用。\n\n另2项检查模拟partial和no_answer结果的正常HTTP 200、引用要求、保存及回读一致性。no_answer应保存且引用为空。\n\n这些测试证明所列程序场景符合预期。真实检索命中、真实模型状态判断、答案事实和引用支持程度，需要另行用真实文档与问题评估。接口自动化通过也不代替页面交互或Docker重建验收。",
+          "resource": "test_validation.md",
+          "page": null,
+          "chunk_id": 18,
+          "score": 0.5965532064437866
+        }
+      ]
+    },
+    {
+      "id": "Q09",
+      "question": "本项目生产服务器的公网IP地址是什么？",
+      "expected_status": "no_answer",
+      "gold_chunk_ids": [],
+      "retrieved_chunk_ids": [
+        3,
+        5,
+        6
+      ],
+      "matched_chunk_ids": [],
+      "recall_at_3": null,
+      "hit_at_3": null,
+      "retrieved_chunks": [
+        {
+          "text": "# 接口与本地访问说明\n\n在已配置模型调用环境的项目根目录终端运行：\n\n```powershell\npython -m uvicorn app.main:app --reload\n```\n\n本地演示地址为 http://127.0.0.1:8000/demo；Swagger接口文档地址为 http://127.0.0.1:8000/docs。\n\nGET /health 返回 status 与 chunk_count，分别表示服务状态和已准备的文本块数量。资料变化并重建索引后，chunk_count 可能变化。\n\nPOST /rag/ask 接受 question、top_k、history，正常业务响应包含 record_id、status、answer、citations、history。核心版正常响应的 history 始终为 []。",
+          "resource": "api_usage.md",
+          "page": null,
+          "chunk_id": 3,
+          "score": 0.5039785504341125
+        },
+        {
+          "text": "# 本地虚拟环境说明\n\n## 1. 项目位置\n\n本项目的文件夹名称为 software_project_assistant。\n当前开发环境为 Windows，终端使用 PowerShell。\n本地项目根目录为：\n\n```text\nE:\\python学习\\项目\\software_project_assistant\n```\n\n## 2. 创建虚拟环境\n\n在项目根目录下，可以使用以下命令创建名为 .venv 的虚拟环境：\n\n```bash\npython -m venv .venv\n```\n\n.venv 是虚拟环境的目录名称。\n\n## 3. 检查当前解释器\n\n可以使用以下命令查看当前 Python 进程使用的解释器路径：\n\n```bash\npython -c \"import sys; print(sys.executable)\"\n```\n\n任务 A 中实际执行该检查命令，输出为：",
+          "resource": "environment_setup.md",
+          "page": null,
+          "chunk_id": 5,
+          "score": 0.48754310607910156
+        },
+        {
+          "text": "\n\n任务 A 中实际执行该检查命令，输出为：\n\n```text\nE:\\python学习\\项目\\software_project_assistant\\.venv\\Scripts\\python.exe\n```\n\n该路径指向本项目 .venv 目录中的 Python 解释器，说明本次检查命令使用的是项目虚拟环境。\n\n## 4. 验证范围\n\n本次已确认当前终端使用本项目的虚拟环境。\n这项检查不能说明 FastAPI、FAISS 或模型依赖已经安装，也不能说明问答服务已经实现或启动。",
+          "resource": "environment_setup.md",
+          "page": null,
+          "chunk_id": 6,
+          "score": 0.45449382066726685
+        }
+      ]
+    },
+    {
+      "id": "Q10",
+      "question": "本项目生产服务器每个月具体支付多少元租金？",
+      "expected_status": "no_answer",
+      "gold_chunk_ids": [],
+      "retrieved_chunk_ids": [
+        11,
+        3,
+        16
+      ],
+      "matched_chunk_ids": [],
+      "recall_at_3": null,
+      "hit_at_3": null,
+      "retrieved_chunks": [
+        {
+          "text": "# 核心版项目范围\n\nsoftware_project_assistant 是围绕本次实际开发项目建立的单轮资料 RAG 问答应用，当前用于一个本地演示用户查询项目说明、接口规则和开发排错记录。\n\n固定流程为：输入校验、问题编码、资料检索、建立本轮资料映射、模型生成 JSON、回答与引用校验、保存问答、网页展示。\n\n核心版由 Python 按固定顺序执行检索和生成，不向生成模型提供 tools，也不解析 tool_calls。按编号读取问答记录是普通后端接口。Function Calling、排查 Agent、多轮追问和已核对故障案例工具属于后续扩展。\n\n当前已经演示的能力包括真实模型问答、三种回答状态、引用展开、问答保存与回读。15项自动化用例已经通过。自动化用例中的生成模型和检索使用替身，其结果不能用来证明真实回答质量。",
+          "resource": "project_scope.md",
+          "page": null,
+          "chunk_id": 11,
+          "score": 0.4087646007537842
+        },
+        {
+          "text": "# 接口与本地访问说明\n\n在已配置模型调用环境的项目根目录终端运行：\n\n```powershell\npython -m uvicorn app.main:app --reload\n```\n\n本地演示地址为 http://127.0.0.1:8000/demo；Swagger接口文档地址为 http://127.0.0.1:8000/docs。\n\nGET /health 返回 status 与 chunk_count，分别表示服务状态和已准备的文本块数量。资料变化并重建索引后，chunk_count 可能变化。\n\nPOST /rag/ask 接受 question、top_k、history，正常业务响应包含 record_id、status、answer、citations、history。核心版正常响应的 history 始终为 []。",
+          "resource": "api_usage.md",
+          "page": null,
+          "chunk_id": 3,
+          "score": 0.401325523853302
+        },
+        {
+          "text": "\n\nEmbedding使用BAAI/bge-small-zh-v1.5，已观察到输出维度为512、模型输入上限为512 Token。文档向量归一化，矩阵采用float32和连续内存，FAISS索引为IndexFlatIP。\n\n同一服务进程启动时准备文档向量、索引和文本块并复用。每次提问重新编码当前问题。问题编码加检索说明，文档编码不加同一段问题检索说明。\n\n查询返回相似度分数和索引位置；索引位置映射回原文本块，检索结果在块字段上增加score。实际检索条数受索引中文本块总数限制。相似度用于排序，不能直接当成答案正确概率。\n\n更新本地资料后应重启服务重新建索引，并同步更新来源登记。历史问答中保存的引用正文仍代表当时的资料快照。",
+          "resource": "retrieval_pipeline.md",
+          "page": null,
+          "chunk_id": 16,
+          "score": 0.380684494972229
+        }
+      ]
+    },
+    {
+      "id": "Q11",
+      "question": "本项目生产服务器具体配了几核CPU、多少GB内存？",
+      "expected_status": "no_answer",
+      "gold_chunk_ids": [],
+      "retrieved_chunk_ids": [
+        12,
+        11,
+        16
+      ],
+      "matched_chunk_ids": [],
+      "recall_at_3": null,
+      "hit_at_3": null,
+      "retrieved_chunks": [
+        {
+          "text": "\n\n本资料快照为 core-docs-v1-2026-12-09。集中配置、Docker重建和完整真实问题集评估仍待后续验收。",
+          "resource": "project_scope.md",
+          "page": null,
+          "chunk_id": 12,
+          "score": 0.5564036965370178
+        },
+        {
+          "text": "# 核心版项目范围\n\nsoftware_project_assistant 是围绕本次实际开发项目建立的单轮资料 RAG 问答应用，当前用于一个本地演示用户查询项目说明、接口规则和开发排错记录。\n\n固定流程为：输入校验、问题编码、资料检索、建立本轮资料映射、模型生成 JSON、回答与引用校验、保存问答、网页展示。\n\n核心版由 Python 按固定顺序执行检索和生成，不向生成模型提供 tools，也不解析 tool_calls。按编号读取问答记录是普通后端接口。Function Calling、排查 Agent、多轮追问和已核对故障案例工具属于后续扩展。\n\n当前已经演示的能力包括真实模型问答、三种回答状态、引用展开、问答保存与回读。15项自动化用例已经通过。自动化用例中的生成模型和检索使用替身，其结果不能用来证明真实回答质量。",
+          "resource": "project_scope.md",
+          "page": null,
+          "chunk_id": 11,
+          "score": 0.5188479423522949
+        },
+        {
+          "text": "\n\nEmbedding使用BAAI/bge-small-zh-v1.5，已观察到输出维度为512、模型输入上限为512 Token。文档向量归一化，矩阵采用float32和连续内存，FAISS索引为IndexFlatIP。\n\n同一服务进程启动时准备文档向量、索引和文本块并复用。每次提问重新编码当前问题。问题编码加检索说明，文档编码不加同一段问题检索说明。\n\n查询返回相似度分数和索引位置；索引位置映射回原文本块，检索结果在块字段上增加score。实际检索条数受索引中文本块总数限制。相似度用于排序，不能直接当成答案正确概率。\n\n更新本地资料后应重启服务重新建索引，并同步更新来源登记。历史问答中保存的引用正文仍代表当时的资料快照。",
+          "resource": "retrieval_pipeline.md",
+          "page": null,
+          "chunk_id": 16,
+          "score": 0.5181336402893066
+        }
+      ]
+    },
+    {
+      "id": "Q12",
+      "question": "本项目问答记录数据库的文件路径是什么？生产服务器每个月多少钱？",
+      "expected_status": "partial",
+      "gold_chunk_ids": [
+        13
+      ],
+      "retrieved_chunk_ids": [
+        11,
+        13,
+        3
+      ],
+      "matched_chunk_ids": [
+        13
+      ],
+      "recall_at_3": 1.0,
+      "hit_at_3": 1,
+      "retrieved_chunks": [
+        {
+          "text": "# 核心版项目范围\n\nsoftware_project_assistant 是围绕本次实际开发项目建立的单轮资料 RAG 问答应用，当前用于一个本地演示用户查询项目说明、接口规则和开发排错记录。\n\n固定流程为：输入校验、问题编码、资料检索、建立本轮资料映射、模型生成 JSON、回答与引用校验、保存问答、网页展示。\n\n核心版由 Python 按固定顺序执行检索和生成，不向生成模型提供 tools，也不解析 tool_calls。按编号读取问答记录是普通后端接口。Function Calling、排查 Agent、多轮追问和已核对故障案例工具属于后续扩展。\n\n当前已经演示的能力包括真实模型问答、三种回答状态、引用展开、问答保存与回读。15项自动化用例已经通过。自动化用例中的生成模型和检索使用替身，其结果不能用来证明真实回答质量。",
+          "resource": "project_scope.md",
+          "page": null,
+          "chunk_id": 11,
+          "score": 0.5657267570495605
+        },
+        {
+          "text": "# 问答记录保存与读取\n\n问答记录当前保存在项目根目录下的 data/app.db。SQLite表名为records，字段为：id、question、answer、status、citations_json。\n\nid为INTEGER PRIMARY KEY，由数据库生成记录编号。question、answer、status、citations_json为非空TEXT字段。\n\n保存顺序为：完成回答结构及引用校验，使用参数化SQL写入，提交成功后取得record_id，再返回正常响应。引用列表通过json.dumps(..., ensure_ascii=False)保存到citations_json。",
+          "resource": "record_storage.md",
+          "page": null,
+          "chunk_id": 13,
+          "score": 0.5591545104980469
+        },
+        {
+          "text": "# 接口与本地访问说明\n\n在已配置模型调用环境的项目根目录终端运行：\n\n```powershell\npython -m uvicorn app.main:app --reload\n```\n\n本地演示地址为 http://127.0.0.1:8000/demo；Swagger接口文档地址为 http://127.0.0.1:8000/docs。\n\nGET /health 返回 status 与 chunk_count，分别表示服务状态和已准备的文本块数量。资料变化并重建索引后，chunk_count 可能变化。\n\nPOST /rag/ask 接受 question、top_k、history，正常业务响应包含 record_id、status、answer、citations、history。核心版正常响应的 history 始终为 []。",
+          "resource": "api_usage.md",
+          "page": null,
+          "chunk_id": 3,
+          "score": 0.5375829935073853
+        }
+      ]
+    },
+    {
+      "id": "Q13",
+      "question": "项目日志保存在哪个文件？生产服务器公网IP是多少？",
+      "expected_status": "partial",
+      "gold_chunk_ids": [
+        9
+      ],
+      "retrieved_chunk_ids": [
+        9,
+        3,
+        10
+      ],
+      "matched_chunk_ids": [
+        9
+      ],
+      "recall_at_3": 1.0,
+      "hit_at_3": 1,
+      "retrieved_chunks": [
+        {
+          "text": "# 日志与排查入口\n\n服务生命周期开始时调用setup_logging(PROJECT_ROOT / \"logs\")。项目使用名为app的父日志器，设置INFO级别、终端处理器和UTF-8文件处理器。日志文件为项目根目录下的 logs/app.log。\n\nlog_dir.mkdir(parents=True, exist_ok=True)负责创建目录；logging.FileHandler负责打开日志文件，文件不存在时创建。logging.getLogger(\"app\")取得的是日志器，不负责创建app.log。\n\n日志格式包含时间、级别、模块名和消息。app.main等子日志器的消息交由app日志器处理；重复初始化时检查已有处理器，避免重复添加。",
+          "resource": "logging_and_debugging.md",
+          "page": null,
+          "chunk_id": 9,
+          "score": 0.6013941764831543
+        },
+        {
+          "text": "# 接口与本地访问说明\n\n在已配置模型调用环境的项目根目录终端运行：\n\n```powershell\npython -m uvicorn app.main:app --reload\n```\n\n本地演示地址为 http://127.0.0.1:8000/demo；Swagger接口文档地址为 http://127.0.0.1:8000/docs。\n\nGET /health 返回 status 与 chunk_count，分别表示服务状态和已准备的文本块数量。资料变化并重建索引后，chunk_count 可能变化。\n\nPOST /rag/ask 接受 question、top_k、history，正常业务响应包含 record_id、status、answer、citations、history。核心版正常响应的 history 始终为 []。",
+          "resource": "api_usage.md",
+          "page": null,
+          "chunk_id": 3,
+          "score": 0.5542243719100952
+        },
+        {
+          "text": "\n\n日志格式包含时间、级别、模块名和消息。app.main等子日志器的消息交由app日志器处理；重复初始化时检查已有处理器，避免重复添加。\n\n当前已记录服务启动、资源准备完成时的chunk_count、服务关闭和资源清理。成功问答日志记录record_id、status、引用数量以及perf_counter测量的请求处理耗时。\n\nlogger.warning用于模型超时等已分类异常；logger.exception在处理内部异常时记录报错消息及异常堆栈。排查时应看Traceback末尾的异常类型和项目文件位置。\n\n2026-12-09用户提供的真实日志中，记录13为answered、引用数2、本次处理耗时1.26秒。这是一次本地样例记录，不是平均耗时或性能保证。",
+          "resource": "logging_and_debugging.md",
+          "page": null,
+          "chunk_id": 10,
+          "score": 0.5420699715614319
+        }
+      ]
+    },
+    {
+      "id": "Q14",
+      "question": "数据库列叫citations_json，读取记录接口返回的字段也叫citations_json吗？",
+      "expected_status": "answered",
+      "gold_chunk_ids": [
+        14
+      ],
+      "retrieved_chunk_ids": [
+        14,
+        13,
+        1
+      ],
+      "matched_chunk_ids": [
+        14
+      ],
+      "recall_at_3": 1.0,
+      "hit_at_3": 1,
+      "retrieved_chunks": [
+        {
+          "text": "\n\n读取时按记录编号查询，json.loads将citations_json恢复为列表；对外返回的字段名为citations。数据库列名citations_json与接口字段名citations不同。\n\nanswered、partial、no_answer都可保存；no_answer保存的引用为空列表。模型超时、上游429/503或非法引用的失败请求不应新增问答记录，这些情况已由临时数据库测试验证。\n\nGET /records/{record_id}返回保存时的问题、回答、状态及引用正文。记录编号与问答响应中的record_id对应，缺失编号返回404。\n\n问答记录是当时生成结果和引用的快照，不自动成为经过核对的故障案例。未来故障案例需要单独整理来源与验证结果。",
+          "resource": "record_storage.md",
+          "page": null,
+          "chunk_id": 14,
+          "score": 0.7977078557014465
+        },
+        {
+          "text": "# 问答记录保存与读取\n\n问答记录当前保存在项目根目录下的 data/app.db。SQLite表名为records，字段为：id、question、answer、status、citations_json。\n\nid为INTEGER PRIMARY KEY，由数据库生成记录编号。question、answer、status、citations_json为非空TEXT字段。\n\n保存顺序为：完成回答结构及引用校验，使用参数化SQL写入，提交成功后取得record_id，再返回正常响应。引用列表通过json.dumps(..., ensure_ascii=False)保存到citations_json。",
+          "resource": "record_storage.md",
+          "page": null,
+          "chunk_id": 13,
+          "score": 0.7056910991668701
+        },
+        {
+          "text": "# 回答状态与引用规则\n\n模型原始JSON包含 status、answer、citation_ids。模型回答正文的项目限制为1到1500个字符。程序校验原始结构后，从本轮资料映射补齐实际引用。\n\nanswered 表示本次资料足以支持完整回答，必须至少有一条有效引用。\n\npartial 表示资料只支持问题的一部分，应回答有依据的部分并说明哪些内容无法确定，也必须至少有一条有效引用。\n\nno_answer 表示资料无法支持回答，citation_ids必须为空，最终citations也为空。no_answer属于正常业务结果，返回HTTP 200并可以保存问答记录。\n\n程序为每次请求独立建立source_map。citation_id根据本次检索结果从1编号，只在这一轮有效。chunk_id是文本块编号，record_id是数据库问答记录编号，它们与citation_id的用途不同。",
+          "resource": "answer_citations.md",
+          "page": null,
+          "chunk_id": 1,
+          "score": 0.6459933519363403
+        }
+      ]
+    },
+    {
+      "id": "Q15",
+      "question": "输入问题Token超限时，改大文档chunk_size就能解决吗？应该怎么处理？",
+      "expected_status": "answered",
+      "gold_chunk_ids": [
+        8
+      ],
+      "retrieved_chunk_ids": [
+        8,
+        15,
+        16
+      ],
+      "matched_chunk_ids": [
+        8
+      ],
+      "recall_at_3": 1.0,
+      "hit_at_3": 1,
+      "retrieved_chunks": [
+        {
+          "text": "\n\n出现问题Token超限时应缩短问题。切分文档的 chunk_size 控制资料文本块，不能代替对输入问题的长度检查。",
+          "resource": "input_validation.md",
+          "page": null,
+          "chunk_id": 8,
+          "score": 0.8701446652412415
+        },
+        {
+          "text": "# 文档处理与向量检索\n\n项目从 data/docs 目录的当前层读取TXT和Markdown文件，按文件名排序。原始资料字段为 text、resource、page；resource为文件名，TXT/Markdown的page为null。空白文件会被拒绝。\n\n清洗会去除开头BOM、统一异常换行并拒绝无有效内容的文本。随后使用LangChain的RecursiveCharacterTextSplitter切块，当前配置为chunk_size=400、overlap=80。实际块长度和重叠由文本分隔位置决定。\n\n每个文本块保留 text、resource、page，并分配本次建索引内唯一的 chunk_id。修改资料或重新切块后，chunk_id可能改变，原问题集的块编号标注需要重新核对。",
+          "resource": "retrieval_pipeline.md",
+          "page": null,
+          "chunk_id": 15,
+          "score": 0.6182596683502197
+        },
+        {
+          "text": "\n\nEmbedding使用BAAI/bge-small-zh-v1.5，已观察到输出维度为512、模型输入上限为512 Token。文档向量归一化，矩阵采用float32和连续内存，FAISS索引为IndexFlatIP。\n\n同一服务进程启动时准备文档向量、索引和文本块并复用。每次提问重新编码当前问题。问题编码加检索说明，文档编码不加同一段问题检索说明。\n\n查询返回相似度分数和索引位置；索引位置映射回原文本块，检索结果在块字段上增加score。实际检索条数受索引中文本块总数限制。相似度用于排序，不能直接当成答案正确概率。\n\n更新本地资料后应重启服务重新建索引，并同步更新来源登记。历史问答中保存的引用正文仍代表当时的资料快照。",
+          "resource": "retrieval_pipeline.md",
+          "page": null,
+          "chunk_id": 16,
+          "score": 0.5989530086517334
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "question_count": 15,
+    "scored_question_count": 12,
+    "mean_recall_at_3": 0.9166666666666666,
+    "hit_rate_at_3": 0.9166666666666666
+  }
+}

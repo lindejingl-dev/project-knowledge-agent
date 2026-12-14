@@ -1,0 +1,28 @@
+[
+  {
+    "id": 1,
+    "title": "模型超时处理分支错误使用 from exec",
+    "symptom": "模拟模型超时时，接口没有返回预期的 HTTP 504，而是抛出 TypeError: exception causes must derive from BaseException。",
+    "environment": "Windows、Python 3.13、FastAPI。pytest 使用测试替身抛出 openai.APITimeoutError，进入接口的超时异常处理分支。",
+    "cause": "except APITimeoutError as exc 捕获异常后，抛出 HTTPException 时误写为 from exc。exc 是 Python 内置函数，不能作为异常原因。",
+    "resolution": "在 app/main.py 的模型超时处理分支中，将 raise HTTPException(...) from exec 改为 raise HTTPException(...) from exc，保持 HTTP 状态码为 504。",
+    "verification": "修改后重新执行 tests/test_rag_errors.py，用户终端结果为 5 passed in 10.52s。之后补充用例，整组得到 15 passed in 10.10s。该记录证明本地模拟超时分支修复，不表示真实模型服务发生过超时事故。",
+    "project_version": "修复时未记录 Git 提交号，具体代码版本未知",
+    "source_ref": "data/docs/timeout_debugging_case.md",
+    "case_kind": "actual_issue",
+    "is_verified": 1
+  },
+    {
+    "id": 2,
+    "title": "案例回读直接返回 sqlite3.Row 导致比较失败",
+    "symptom": "运行案例导入脚本时，程序抛出 RuntimeError: 案例回读不一致：1。",
+    "environment": "Windows、Python 3.13、SQLite。get_case() 设置了 connection.row_factory = sqlite3.Row，main() 将回读结果与案例字典比较。",
+    "cause": "get_case() 直接返回 sqlite3.Row，而预期数据是 dict。两种对象直接比较不相等，触发回读一致性检查失败。",
+    "resolution": "保留未找到记录时返回 None 的处理，将 get_case() 最后的 return row 改为 return dict(row)。",
+    "verification": "修改后重新运行 python -m app.incident_store，输出“通过：导入后全部字段回读一致”，进程退出码为0。",
+    "project_version": "修复时未记录 Git 提交号，具体代码版本未知",
+    "source_ref": "reports/incidents/case_002.md",
+    "case_kind": "actual_issue",
+    "is_verified": 1
+  }
+]

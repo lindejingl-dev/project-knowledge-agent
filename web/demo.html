@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>软件项目资料助手</title>
+
+    <style>
+        body {
+            max-width: 850px;
+            margin: 40px auto;
+            padding: 0 20px;
+            font-family: sans-serif;
+            line-height: 1.6;
+            color: #222;
+        }
+
+        textarea {
+            box-sizing: border-box;
+            width: 100%;
+            padding: 10px;
+            font: inherit;
+        }
+
+        input {
+            width: 65px;
+            padding: 6px;
+        }
+
+        button {
+            padding: 8px 20px;
+            margin-left: 12px;
+            cursor: pointer;
+        }
+
+        button:disabled {
+            cursor: wait;
+        }
+
+        #answer,
+        pre {
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+        }
+
+        details {
+            border: 1px solid #ddd;
+            padding: 12px;
+            margin: 12px 0;
+        }
+
+        summary {
+            cursor: pointer;
+        }
+
+        #message {
+            color: #555;
+        }
+    </style>
+</head>
+
+<body>
+    <h1>软件项目资料助手</h1>
+
+    <p>
+    资料问答支持连续追问，刷新后清空上下文。
+    Agent 排查每次独立进行。
+    </p>
+
+    <form id="ask-form">
+        <label for="question">问题</label>
+
+        <textarea
+            id="question"
+            rows="4"
+            maxlength="1000"
+            required
+            placeholder="例如：如何查看当前 Python 使用的解释器路径？"
+        ></textarea><!--多行文本输入框-->
+
+        <label for="top-k">检索条数</label>
+
+        <input
+            id="top-k"
+            type="number"
+            min="1"
+            max="10"
+            step="1"
+            value="3"
+            required
+        >
+
+        <button id="ask-button" type="submit">
+            资料问答
+        </button>
+
+        <button id="agent-button" type="submit" formnovalidate>
+            Agent 排查
+        </button>
+    </form>
+    <details id="recent" hidden>
+        <summary>最近问答（最多3轮）</summary>
+        <pre id="chat"></pre>
+    </details>
+    <p id="message" role="status"></p>
+
+    <section id="result" hidden>
+        <h2>回答</h2>
+
+        <p id="answer-status"></p>
+
+        <div id="answer"></div>
+
+        <p>
+            <a id="record-link" target="_blank" rel="noopener">
+                查看已保存记录
+            </a>
+        </p>
+
+        <h2>引用资料</h2>
+
+        <div id="citations"></div>
+        <details id="steps" hidden>
+            <summary>Agent 工具调用记录</summary>
+            <pre id="trace"></pre>
+        </details>
+    </section>
+
+    <script>
+        const form = document.getElementById("ask-form");
+        const questionInput = document.getElementById("question");
+        const topKInput = document.getElementById("top-k");
+        const button = document.getElementById("ask-button");
+        const message = document.getElementById("message");
+        const result = document.getElementById("result");
+        const answerStatus = document.getElementById("answer-status");
+        const answer = document.getElementById("answer");
+        const recordLink = document.getElementById("record-link");
+        const citations = document.getElementById("citations");
+
+        const agentButton = document.getElementById("agent-button");
+        const recent = document.getElementById("recent");
+        const chat = document.getElementById("chat");
+        const steps = document.getElementById("steps");
+        const trace = document.getElementById("trace");
+
+        let ragHistory = [];
+        let isLoading = false;
+
+        function showResult(data, isAgent) {
+
+            const labels = {
+                answered: "已回答",
+                partial: "部分可答",
+                no_answer: "资料不足",
+                needs_clarification: "需要补充信息"
+            };
+
+            answerStatus.textContent =
+                "回答状态：" + labels[data.status];
+
+            answer.textContent = data.answer;
+
+            recordLink.hidden = isAgent;
+            steps.hidden = !isAgent;
+
+            // Agent 排查结果
+            if (isAgent) {
+
+                if (data.missing_info.length) {
+                    answer.textContent +=
+                        "\n请补充：" +
+                        data.missing_info.join("、");
+                }
+
+                trace.textContent = data.trace.map(t => {
+
+                    const state = t.executed
+                        ? t.status
+                        : "未执行";
+
+                    return "第" + t.step + "轮 · "
+                        + t.tool_name + " · "
+                        + state + " · "
+                        + t.elapsed_seconds + " 秒";
+
+                }).join("\n") || "本次没有调用工具";
+
+            } else {
+
+                // 更新RAG历史消息
+                ragHistory = data.history;
+
+                recent.hidden = false;
+
+                chat.textContent = ragHistory.map(m =>
+                    (m.role === "user" ? "我：" : "助手：")
+                    + m.content
+                ).join("\n\n");
+
+                recordLink.textContent =
+                    "查看已保存记录：" + data.record_id;
+
+                recordLink.href =
+                    "/records/" + data.record_id;
+            }
+
+            // 清空上一次引用
+            citations.replaceChildren();
+
+            // 展示本次引用
+            for (const c of data.citations) {
+
+                const details = document.createElement("details");
+                const summary = document.createElement("summary");
+                const text = document.createElement("pre");
+
+                const id = isAgent
+                    ? c.evidence_id
+                    : "资料" + c.citation_id;
+
+                const source = c.kind === "case"
+                    ? "案例 " + c.case_id + " · " + c.source_ref
+                    : c.resource
+                        + (c.page == null ? "" : " · 第" + c.page + "页")
+                        + " · 文本块 " + c.chunk_id;
+
+                summary.textContent =
+                    "[" + id + "] " + source;
+
+                text.textContent = c.text;
+
+                details.append(summary, text);
+                citations.append(details);
+            }
+
+            if (!data.citations.length) {
+                citations.textContent = "本次回答没有引用资料。";
+            }
+
+            result.hidden = false;
+        }
+
+
+        // 提交用户问题
+        form.addEventListener("submit", async event => {
+
+            event.preventDefault();
+
+            if (isLoading) return;
+
+            const question = questionInput.value.trim();
+
+            if (!question) {
+                message.textContent = "请输入问题。";
+                return;
+            }
+
+            // 判断用户点击的是哪个按钮
+            const isAgent = event.submitter === agentButton;
+
+            // 选择后端接口
+            const url = isAgent
+                ? "/agent/ask"
+                : "/rag/ask";
+
+            // 构造请求参数
+            const body = isAgent
+                ? {
+                    question: question
+                }
+                : {
+                    question: question,
+                    top_k: Number(topKInput.value),
+                    history: ragHistory
+                };
+
+            isLoading = true;
+        
+            button.disabled = true;
+            agentButton.disabled = true;
+
+            result.hidden = true;
+
+    message.textContent = isAgent
+        ? "正在排查……"
+        : "正在查询资料……";
+
+    try {
+
+        const response = await fetch(url, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify(body)
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+
+            throw new Error(
+                typeof data.detail === "string"
+                    ? data.detail
+                    : "请求失败，HTTP " + response.status
+            );
+        }
+
+        showResult(data, isAgent);
+
+        message.textContent = isAgent
+            ? "排查完成。"
+            : "回答已保存。";
+
+    } catch (error) {
+
+        message.textContent =
+            "请求失败：" + error.message;
+
+    } finally {
+
+        isLoading = false;
+
+        button.disabled = false;
+        agentButton.disabled = false;
+    }
+});
+    </script>
+</body>
+</html>

@@ -1,0 +1,72 @@
+[
+  {
+    "resource": "environment_setup.md",
+    "source_ref": "任务A：本地PowerShell终端的sys.executable实际输出，已记录于资料正文",
+    "project_version": "setup-2026-12-07",
+    "acquired_date": "2026-12-07",
+    "source_type": "own_project"
+  },
+  {
+    "resource": "project_scope.md",
+    "source_ref": "app/rag_service.py、app/main.py；reports/knowledge_sources_v1.md：E02、E04、E06",
+    "project_version": "core-docs-v1-2026-12-09",
+    "acquired_date": "2026-12-09",
+    "source_type": "own_project"
+  },
+  {
+    "resource": "api_usage.md",
+    "source_ref": "app/main.py、web/demo.html；reports/knowledge_sources_v1.md：E02",
+    "project_version": "core-docs-v1-2026-12-09",
+    "acquired_date": "2026-12-09",
+    "source_type": "own_project"
+  },
+  {
+    "resource": "input_validation.md",
+    "source_ref": "app/schemas.py、app/main.py；reports/knowledge_sources_v1.md：E02、E06",
+    "project_version": "core-docs-v1-2026-12-09",
+    "acquired_date": "2026-12-09",
+    "source_type": "own_project"
+  },
+  {
+    "resource": "retrieval_pipeline.md",
+    "source_ref": "app/document_processing.py、app/retrieval.py、app/rag_service.py；reports/knowledge_sources_v1.md：E03",
+    "project_version": "core-docs-v1-2026-12-09",
+    "acquired_date": "2026-12-09",
+    "source_type": "own_project"
+  },
+  {
+    "resource": "answer_citations.md",
+    "source_ref": "app/model_client.py、app/grounding.py、app/schemas.py；reports/knowledge_sources_v1.md：E04",
+    "project_version": "core-docs-v1-2026-12-09",
+    "acquired_date": "2026-12-09",
+    "source_type": "own_project"
+  },
+  {
+    "resource": "record_storage.md",
+    "source_ref": "app/record_store.py、app/rag_service.py；reports/knowledge_sources_v1.md：E04、E06",
+    "project_version": "core-docs-v1-2026-12-09",
+    "acquired_date": "2026-12-09",
+    "source_type": "own_project"
+  },
+  {
+    "resource": "logging_and_debugging.md",
+    "source_ref": "app/logging_config.py、app/main.py；reports/knowledge_sources_v1.md：E05",
+    "project_version": "core-docs-v1-2026-12-09",
+    "acquired_date": "2026-12-09",
+    "source_type": "own_project"
+  },
+  {
+    "resource": "test_validation.md",
+    "source_ref": "tests/test_rag_errors.py；reports/knowledge_sources_v1.md：E06",
+    "project_version": "core-docs-v1-2026-12-09",
+    "acquired_date": "2026-12-09",
+    "source_type": "own_project"
+  },
+  {
+    "resource": "timeout_debugging_case.md",
+    "source_ref": "tests/test_rag_errors.py、app/main.py；用户提供的异常堆栈及复查结果节选见reports/knowledge_sources_v1.md：E06",
+    "project_version": "core-docs-v1-2026-12-09",
+    "acquired_date": "2026-12-09",
+    "source_type": "own_project"
+  }
+]
