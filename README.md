@@ -1,5 +1,7 @@
 # 软件项目资料与历史问题助手
 
+项目仓库 [project-knowledge-agent](https://github.com/lindejingl-dev/project-knowledge-agent)
+
 基于 FastAPI、RAG 和工具调用的软件项目资料助手，帮助开发人员查询项目的运行配置、接口说明、存储规则和历史故障处理记录。回答同时展示来源正文，方便核对。
 
 当前已实现资料问答、多轮追问、故障案例检索和 Agent 排查，并完成本轮功能检查与自动化测试。项目定位为单项目、本地演示应用。
@@ -168,7 +170,9 @@ Agent 响应包含回答状态、正文、引用、待补充信息、决策轮�
 
 Agent 案例索引未准备完成时返回 503。其引用冲突兜底只处理指定冲突，不代表所有异常都可以恢复。
 
-## 7. 本地运行
+## 7. 运行说明
+
+### 7.1 本地开发
 
 运行前需要准备项目依赖、模型 API 配置、本地文档和已导入的故障案例。API 配置以项目的 `app/config.py` 和模型客户端代码为准。
 
@@ -198,7 +202,100 @@ python -m uvicorn app.main:app --reload
 
 演示页面提供“资料问答”和“Agent 排查”两个按钮，可查看引用正文、最近问答以及 Agent 工具调用记录。
 
-依赖版本锁定、全新环境安装复现和 Docker 运行验证需单独核对，本轮测试结果不包含这些验证。
+依赖版本记录在 `requirements.txt`。本地开发与 Docker 使用不同的 Python 环境，电脑上的 `.venv` 不会复制进镜像。
+
+### 7.2 Docker 运行
+
+项目提供 `Dockerfile`、`.dockerignore` 和 `.env.example`。以下命令在 Windows PowerShell 的项目根目录执行，需要 Docker Desktop 的 Linux 容器引擎处于运行状态。
+
+#### 准备配置
+
+`.env.example` 是 Docker 配置模板，只包含占位符。首次使用时复制为 `.env.docker`，再填写自己的模型 API 密钥。API 地址和模型名需与实际使用的服务一致。
+
+```powershell
+if (-not (Test-Path .env.docker)) {
+    Copy-Item .env.example .env.docker
+}
+```
+
+已有 `.env.docker` 时保留原文件。Docker 通过 `--env-file` 读取配置，配置值不用加引号。`.env.docker` 被 Git 和 Docker 的忽略规则排除，真实密钥不能写进配置模板。
+
+模板中的 `/app/data/docs` 和 `/app/data/app.db` 是容器内路径。
+
+#### 构建镜像
+
+```powershell
+docker build --progress=plain -t project-knowledge-agent:local .
+```
+
+镜像使用 Python 3.13，先从 PyTorch 官方 CPU 源安装 `torch==2.15.0+cpu`，再安装 `requirements.txt` 中的其他依赖。安装阶段挂载 pip 缓存，并设置下载超时和重试参数。CPU 版满足现有 `torch==2.15.0` 的版本要求，避免为本项目的 CPU 推理安装 CUDA 运行依赖。
+
+首次构建需要下载基础镜像和依赖。首次启动时，Embedding 模型也可能需要下载，具体耗时取决于网络与缓存。
+
+#### 准备数据
+
+```powershell
+$projectData = (Resolve-Path .\data).Path
+```
+
+以下启动方式会直接使用电脑上的 `data` 目录，包括文档、案例源文件和数据库。容器中的问答记录也会写回这个目录。
+
+全新下载项目后，数据库不会随 Git 仓库提供，需要初始化问答记录表并导入已核对案例。对于本地演示中已经初始化完成的数据库，可以跳过下面两条初始化命令。
+
+```powershell
+docker run --rm --env-file .env.docker --mount "type=bind,source=$projectData,target=/app/data" project-knowledge-agent:local python -c "from app.record_store import init_db; init_db()"
+
+docker run --rm --env-file .env.docker --mount "type=bind,source=$projectData,target=/app/data" project-knowledge-agent:local python -m app.incident_store
+```
+
+#### 启动服务
+
+```powershell
+docker run -d `
+  --name project-knowledge-agent `
+  -p 127.0.0.1:8001:8000 `
+  --env-file .env.docker `
+  --mount "type=bind,source=$projectData,target=/app/data" `
+  --mount "type=volume,source=project-agent-model-cache,target=/root/.cache/huggingface" `
+  project-knowledge-agent:local
+```
+
+本机访问端口为 8001，容器内服务端口为 8000。该映射只绑定本机回环地址。模型文件缓存在 `project-agent-model-cache` 卷中，可供后续容器复用。
+
+- Docker 演示页面 [http://127.0.0.1:8001/demo](http://127.0.0.1:8001/demo)
+- Docker Swagger 接口文档 [http://127.0.0.1:8001/docs](http://127.0.0.1:8001/docs)
+- Docker 健康检查 [http://127.0.0.1:8001/health](http://127.0.0.1:8001/health)
+
+查看日志并等待 `Application startup complete.`。
+
+```powershell
+docker logs --tail 30 -f project-knowledge-agent
+```
+
+容器在后台运行，按 `Ctrl+C` 只退出日志查看。检查健康接口。
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:8001/health
+```
+
+#### 日常启停
+
+下面的命令针对已经创建的容器，不需要重复执行 `docker run`。
+
+```powershell
+# 停止容器
+docker stop project-knowledge-agent
+
+# 再次启动已有容器
+docker start project-knowledge-agent
+
+# 重启容器
+docker restart project-knowledge-agent
+```
+
+每次启动后需等待模型和索引准备完成。重启不会自动采用新镜像，也不会重新读取修改后的环境配置文件。应用代码、镜像、端口或容器环境变量改变时，需要按变更情况重建镜像或重新创建容器。
+
+挂载目录中的数据库由电脑保留。验证记录保留时，先记下已保存记录链接，重启并等待应用就绪，再读取同一记录进行核对。
 
 ## 8. 测试与评估
 
@@ -208,7 +305,7 @@ python -m uvicorn app.main:app --reload
 python -m pytest -q
 ```
 
-2026 年 12 月 14 日用户本地运行结果为 `19 passed in 11.65s`。
+2026 年 12 月 14 日 Windows 项目虚拟环境中的全量测试结果为 `19 passed in 11.65s`。该数字不表示在容器内重新运行了同一测试集。
 
 | 测试范围 | 数量 |
 | --- | --- |
@@ -223,6 +320,24 @@ python -m pytest -q
 针对 `sqlite3.Row` 回读不一致问题，曾观察到固定 RAG 返回资料不足，而 Agent 读取案例详情后给出处理建议。两条流程访问的资料范围不同，该示例不足以证明 Agent 整体优于固定 RAG。
 
 Trace 中的耗时为工具执行耗时，不包含模型等待时间，不能当作完整请求响应时间。
+
+### Docker 实测记录
+
+2026 年 12 月 14 日，本地 Linux 容器已构建并启动。启动日志显示文档块数量为 21，已核对案例数量为 2，健康接口返回 `status=ok`。容器重启后日志再次显示应用启动完成。
+
+用户反馈以下 6 项页面问答检查正常。
+
+| 编号 | 检查内容 |
+| --- | --- |
+| 1 | 资料问答返回数据库文件和表名 |
+| 2 | 连续追问理解“它有哪些字段” |
+| 3 | Agent 搜索并读取 sqlite3.Row 案例详情 |
+| 4 | Agent 查询模拟超时异常处理问题 |
+| 5 | 未知生产服务器费用时说明资料不足 |
+| 6 | 故障描述不明确时请求补充信息 |
+
+这些结果验证了本地容器的启动和所列页面场景。重启后的指定记录回读没有单独的结果记录，全新检出后的初始化流程也尚未独立验收，不能将已有数据目录上的验证当作完整的全新环境复现。
+
 
 ## 9. 当前边界
 
